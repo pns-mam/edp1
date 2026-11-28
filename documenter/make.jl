@@ -53,23 +53,57 @@ function stage()
     sort!(mds)
 end
 
-# Title of a page: first level-1 heading (markup removed), else the file name
-function title(md)
+# Headings of the opening block of a page (# lines before the first paragraph), markup removed
+function headings(md)
+    hs = String[]
     for l in eachline(joinpath(SRC, md))
-        startswith(l, "# ") && return replace(strip(l[3:end]), r"[*_`]" => "")
+        s = strip(l)
+        if startswith(s, "# ")
+            push!(hs, replace(strip(s[3:end]), r"[*_`]" => ""))
+        elseif isempty(s) || startswith(s, "## ") || startswith(s, "![")
+            continue
+        else
+            break
+        end
     end
-    return splitext(basename(md))[1]
+    hs
 end
 
-# Navigation: Accueil, then one section per folder, main page (<dir>/<dir>.md) first
+# (section label, entry title) of a page in the sidebar, e.g. ("TD 1", "Propriétés qualitatives de quelques EDP")
+function entry(md)
+    hs = headings(md)
+    stem = splitext(basename(md))[1]
+    main = isempty(hs) ? stem : last(hs)
+    d = dirname(md)
+    if startswith(d, "cm")
+        return ("Cours", "Plan du cours")
+    elseif startswith(d, "exam")
+        corr = occursin("(corrigé)", main)
+        base = strip(replace(main, "(corrigé)" => ""))
+        yi = findfirst(h -> occursin(r"^\d{4}-\d{2}$", h), hs)
+        yr = yi === nothing ? "" : " ($(hs[yi]))"
+        return (base * yr, corr ? "Corrigé" : "Énoncé")
+    end
+    m = match(r"^(.+?) - (.+)$", main)
+    label, sub = m === nothing ? (main, main) : (String(m[1]), String(m[2]))
+    return (label, endswith(stem, "-sol") ? sub * " (solution)" : sub)
+end
+
+# Navigation: Accueil, then one section per course part (Cours, TD n, TP n, exams), each with the titles of its pages
 function navigation(mds)
+    rank(m) = (d = dirname(m); startswith(d, "cm") ? 0 : startswith(d, "td") ? 1 : startswith(d, "tp") ? 2 : 3)
+    rest = sort(filter(!=("index.md"), mds); by = m -> (rank(m), dirname(m), occursin("-sol", basename(m)), m))
+    labels = String[]
+    groups = Dict{String,Vector{String}}()
+    for m in rest
+        l, _ = entry(m)
+        l in labels || push!(labels, l)
+        push!(get!(groups, l, String[]), m)
+    end
     pages = Any["Accueil" => "index.md"]
-    dirs = sort(unique(dirname.(filter(!=("index.md"), mds))))
-    label(d) = startswith(d, "cm") ? "Cours" : startswith(d, "td") ? uppercase(d) :
-               startswith(d, "tp") ? uppercase(d) : startswith(d, "exam") ? d : d
-    for d in dirs
-        in_d = sort(filter(m -> dirname(m) == d, mds); by = m -> (splitext(basename(m))[1] != basename(d), m))
-        push!(pages, label(d) => [title(m) => m for m in in_d])
+    for l in labels
+        ms = sort(groups[l]; by = m -> (occursin("-sol", basename(m)), basename(m) == "cm.md", m))
+        push!(pages, l => [entry(m)[2] => m for m in ms])
     end
     pages
 end
