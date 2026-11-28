@@ -1,10 +1,12 @@
-# Test build of the course site with Documenter.jl (preview only: the live site is still built by tools/build.py).
+# Build of the course site with Documenter.jl into docs/ (GitHub Pages serves the folder /docs of main; see .github/workflows/pages.yml).
 #
 # The Markdown files of the repository are the only sources. They are copied (never moved) to
 # documenter/src, which is generated and git-ignored, and adapted on the way:
 #   - README.md becomes index.md;
 #   - display math  $$ ... $$  becomes a ```math block (the form Documenter documents);
-#   - tools/exclude.txt is honoured, as in tools/build.py.
+#   - logo URLs are replaced by the local logo-pns.png;
+#   - tools/exclude.txt lists files kept off the site;
+#   - after the build, docs/<dir>/index.html redirects to docs/<dir>/<dir>.html (the old addresses of the folder pages).
 # Usage: julia --project=documenter documenter/make.jl
 using Documenter
 
@@ -18,7 +20,11 @@ end
 
 const DISPLAY = r"^([ \t]*)\$\$(.*?)\$\$"ms
 
-function adapt(text)
+const LOGO = r"https?://[^\s)\"']*/logo-pns\.png"
+
+function adapt(text, rel)
+    up = join(fill("../", length(splitpath(rel)) - 1))
+    text = replace(text, LOGO => string(up, "logo-pns.png"))
     replace(text, DISPLAY => function (m)
         mm = match(DISPLAY, m)
         ind = mm.captures[1]
@@ -42,7 +48,7 @@ function stage()
             if ext == ".md"
                 out = r == "README.md" ? "index.md" : r
                 mkpath(dirname(joinpath(SRC, out)))
-                write(joinpath(SRC, out), adapt(read(joinpath(ROOT, r), String)))
+                write(joinpath(SRC, out), adapt(read(joinpath(ROOT, r), String), out))
                 push!(mds, out)
             elseif ext in (".pdf", ".png", ".gif", ".jpg", ".jpeg", ".svg", ".csv")
                 mkpath(dirname(joinpath(SRC, r)))
@@ -113,7 +119,7 @@ mds = stage()
 makedocs(;
     sitename = "MAM4 – EDP1",
     source   = SRC,
-    build    = joinpath(@__DIR__, "build"),
+    build    = joinpath(ROOT, "docs"),
     pages    = navigation(mds),
     format   = Documenter.HTML(;
         prettyurls = false,                    # pages open from a downloaded copy (file://)
@@ -127,3 +133,12 @@ makedocs(;
     checkdocs = :none,
     warnonly  = true,                          # preview: report problems, do not fail
 )
+
+# Old addresses: <dir>/ was the page of the folder, it is now <dir>/<dir>.html
+touch(joinpath(ROOT, "docs", ".nojekyll"))
+for m in mds
+    d = dirname(m)
+    (d == "" || splitext(basename(m))[1] != basename(d)) && continue
+    idx = joinpath(ROOT, "docs", d, "index.html")
+    isfile(idx) || write(idx, "<!DOCTYPE html><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0; url=$(basename(d)).html\"><a href=\"$(basename(d)).html\">$(basename(d)).html</a>\n")
+end
