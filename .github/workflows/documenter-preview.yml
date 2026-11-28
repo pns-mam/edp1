@@ -35,7 +35,6 @@ jobs:
           echo "leftover \$\$ in text: $(grep -rl '\$\$' --include=*.html . | tr '\n' ' ')"
           echo "julia code blocks: $(grep -o 'language-julia' -r --include=*.html . | wc -l)"
           echo "pdf/gif/png assets: $(find . \( -name '*.pdf' -o -name '*.gif' -o -name '*.png' \) | wc -l)"
-          for f in tp1/tp1/index.html td1/td1/index.html; do ls -la "$f" 2>/dev/null; done
           find . -name '*.html' | sort | head -40
       - uses: actions/upload-artifact@v4
         with:
