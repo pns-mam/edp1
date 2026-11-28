@@ -1,6 +1,6 @@
-# Test build of the site with Documenter.jl (documenter/make.jl), published as a downloadable artifact.
+# Test build of the site with Documenter.jl (documenter/make.jl); the built HTML is pushed to the branch documenter-site.
 # GitHub Pages serves the folder /docs of main (built by pages.yml), so this preview does not touch the live site:
-# download the artifact "site-documenter" from the run, unzip it and open index.html.
+# the branch documenter-site is then copied to a separate Pages site for viewing online.
 name: Documenter preview
 
 on:
@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   preview:
@@ -36,8 +36,14 @@ jobs:
           echo "julia code blocks: $(grep -o 'language-julia' -r --include=*.html . | wc -l)"
           echo "pdf/gif/png assets: $(find . \( -name '*.pdf' -o -name '*.gif' -o -name '*.png' \) | wc -l)"
           find . -name '*.html' | sort | head -40
-      - uses: actions/upload-artifact@v4
-        with:
-          name: site-documenter
-          path: documenter/build
-          if-no-files-found: error
+      - name: Publish the built site on the branch documenter-site (no zip artifact)
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        run: |
+          touch documenter/build/.nojekyll
+          cd documenter/build
+          git init -q -b documenter-site
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Documenter build of ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" documenter-site
