@@ -1,0 +1,34 @@
+# Test build of the site with Documenter.jl (documenter/make.jl), published as a downloadable artifact.
+# GitHub Pages serves the folder /docs of main (built by pages.yml), so this preview does not touch the live site:
+# download the artifact "site-documenter" from the run, unzip it and open index.html.
+name: Documenter preview
+
+on:
+  pull_request:
+    paths:
+      - "documenter/**"
+      - "**.md"
+      - ".github/workflows/documenter-preview.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: "1"
+      - uses: julia-actions/cache@v2
+      - name: Install Documenter
+        run: julia --project=documenter -e 'using Pkg; Pkg.instantiate()'
+      - name: Build the site
+        run: julia --project=documenter documenter/make.jl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site-documenter
+          path: documenter/build
+          if-no-files-found: error
