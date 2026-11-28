@@ -25,6 +25,11 @@ const LOGO = r"https?://[^\s)\"']*/logo-pns\.png"
 function adapt(text, rel)
     up = join(fill("../", length(splitpath(rel)) - 1))
     text = replace(text, LOGO => string(up, "logo-pns.png"))
+    # raw <img src=".." alt=".."> (not supported by Documenter) -> Markdown image
+    text = replace(text, r"<img\s+[^>]*>" => function (tag)
+        src = match(r"src=\"([^\"]*)\"", tag); alt = match(r"alt=\"([^\"]*)\"", tag)
+        src === nothing ? tag : string("![", alt === nothing ? "" : alt[1], "](", src[1], ")")
+    end)
     replace(text, DISPLAY => function (m)
         mm = match(DISPLAY, m)
         ind = mm.captures[1]
@@ -75,17 +80,21 @@ function headings(md)
     hs
 end
 
+const SUP = Dict{Char,String}('p' => "ᵖ", 'q' => "ᵠ", 'n' => "ⁿ", '1' => "¹", '2' => "²")
+sup(m) = get(SUP, m[end] == '}' ? m[end-1] : m[end], string(m))
+plain(t) = replace(replace(t, r"\^\{?.\}?" => sup), r"[\$\\]" => "")
+
 # (section label, entry title) of a page in the sidebar, e.g. ("TD 1", "Propriétés qualitatives de quelques EDP")
 function entry(md)
     hs = headings(md)
     stem = splitext(basename(md))[1]
-    main = isempty(hs) ? stem : last(hs)
+    main = plain(isempty(hs) ? stem : last(hs))
     d = dirname(md)
     if startswith(d, "cm")
         return ("Cours", "Plan du cours")
     elseif startswith(d, "exam")
-        corr = occursin("(corrigé)", main)
-        base = strip(replace(main, "(corrigé)" => ""))
+        corr = occursin(r"corrigé", main)
+        base = strip(replace(main, r"\s*(:\s*corrigé|\(corrigé\))" => ""))
         yi = findfirst(h -> occursin(r"^\d{4}-\d{2}$", h), hs)
         yr = yi === nothing ? "" : " ($(hs[yi]))"
         return (base * yr, corr ? "Corrigé" : "Énoncé")
@@ -98,7 +107,8 @@ end
 # Navigation: Accueil, then one section per course part (Cours, TD n, TP n, exams), each with the titles of its pages
 function navigation(mds)
     rank(m) = (d = dirname(m); startswith(d, "cm") ? 0 : startswith(d, "td") ? 1 : startswith(d, "tp") ? 2 : 3)
-    rest = sort(filter(!=("index.md"), mds); by = m -> (rank(m), dirname(m), occursin("-sol", basename(m)), m))
+    num(m) = (x = match(r"\d+", dirname(m)); x === nothing ? 0 : parse(Int, x.match))
+    rest = sort(filter(!=("index.md"), mds); by = m -> (rank(m), num(m), dirname(m), occursin("-sol", basename(m)), m))
     labels = String[]
     groups = Dict{String,Vector{String}}()
     for m in rest
@@ -108,16 +118,32 @@ function navigation(mds)
     end
     pages = Any["Accueil" => "index.md"]
     for l in labels
-        ms = sort(groups[l]; by = m -> (occursin("-sol", basename(m)), basename(m) == "cm.md", m))
-        push!(pages, l => [entry(m)[2] => m for m in ms])
+        ms = sort(groups[l]; by = m -> (occursin("-sol", basename(m)), basename(m) == "cm.md", length(m), m))
+        titles = [entry(m)[2] for m in ms]
+        for (i, m) in enumerate(ms)
+            if count(==(titles[i]), titles) > 1
+                v = replace(splitext(basename(m))[1], r"^[a-z]+\d*-?" => "", r"-?sol$" => "")
+                isempty(v) || (titles[i] = replace(titles[i], r"\)$" => string(" ", v, ")")))
+            end
+        end
+        push!(pages, l => [titles[i] => m for (i, m) in enumerate(ms)])
     end
     pages
 end
 
 mds = stage()
 
+function site_title()
+    h2 = h1 = ""
+    for l in eachline(joinpath(SRC, "index.md"))
+        startswith(l, "## ") && isempty(h2) && (h2 = strip(l[4:end]))
+        startswith(l, "# ") && isempty(h1) && (h1 = replace(strip(l[3:end]), "*" => ""))
+    end
+    occursin(" - ", h2) ? h2 : string(h2, " – ", h1)
+end
+
 makedocs(;
-    sitename = "MAM4 – EDP1",
+    sitename = site_title(),
     source   = SRC,
     build    = joinpath(ROOT, "docs"),
     pages    = navigation(mds),
