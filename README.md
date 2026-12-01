@@ -33,6 +33,8 @@
 
 [Exam CC 1](exam-cc1/exam-cc1.md)
 
+[Exam CC 2](exam-cc2/exam-cc2.md)
+
 [Exam CC 1 (2025-26)](exam-cc1-old/exam-cc1.md)
 
 [Exam CC 2 (2025-26)](exam-cc2-old/exam-cc2.md)
